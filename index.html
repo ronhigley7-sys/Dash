@@ -709,7 +709,7 @@ function getCCStaff() {
   if (_mem.roster?.length) {
     return _mem.roster
       .filter(s => s.status !== 'inactive' && !EXCLUDED_NAMES.includes(s.name))
-      .map(s => ({name: s.name, job: s.role || s.job || 'RN'}));
+      .map(s => ({name: s.name, job: s.role || s.job || 'RN', floorDate: s.floorDate || ''}));
   }
   // Tier 2: Hardcoded fallback (until Supabase syncs)
   return CC_BASE_STAFF.filter(s => !EXCLUDED_NAMES.includes(s.name));
@@ -859,7 +859,7 @@ function renderRNTable() {
   const tbody = document.getElementById('rnBody');
   tbody.innerHTML = data.rn.map((r, i) => `
     <tr class="${r.highlighted ? 'highlighted' : ''}">
-      <td>${r.name}</td>
+      <td>${r.name}${sitterLockBadge(r.name)}</td>
       <td class="date-cell editable-cell" onclick="editCell('rn',${i},'float',this)">${displayDate(r.float)}</td>
       <td class="date-cell editable-cell" onclick="editCell('rn',${i},'sitter',this)">${displayDate(r.sitter)}</td>
       <td class="date-cell editable-cell" onclick="editCell('rn',${i},'calloff',this)">${displayDate(r.calloff)}</td>
@@ -870,12 +870,29 @@ function renderLPNTable() {
   const tbody = document.getElementById('lpnBody');
   tbody.innerHTML = data.lpn.map((r, i) => `
     <tr class="${r.highlighted ? 'highlighted' : ''}">
-      <td>${r.name}</td>
+      <td>${r.name}${sitterLockBadge(r.name)}</td>
       <td class="date-cell editable-cell" onclick="editCell('lpn',${i},'float',this)">${displayDate(r.float)}</td>
       <td class="date-cell editable-cell" onclick="editCell('lpn',${i},'sitter',this)">${displayDate(r.sitter)}</td>
       <td class="date-cell editable-cell" onclick="editCell('lpn',${i},'lpnca',this)">${displayDate(r.lpnca)}</td>
       <td class="date-cell editable-cell" onclick="editCell('lpn',${i},'calloff',this)">${displayDate(r.calloff)}</td>
     </tr>`).join('');
+}
+
+// New to the unit/floor: no sitting for 3 weeks after the Unit/Floor Date set in CC Directory.
+const SITTER_LOCK_DAYS = 21;
+function sitterLockUntil(name, onDate) {
+  const key = String(name||'').toLowerCase().replace(/\s/g,'');
+  const rec = getCCStaff().find(s => s.name.toLowerCase().replace(/\s/g,'') === key);
+  if (!rec || !rec.floorDate) return null;
+  const [y,m,d] = rec.floorDate.split('-').map(Number);
+  if (!y || !m || !d) return null;
+  const until = new Date(y, m-1, d + SITTER_LOCK_DAYS);
+  const on = onDate ? new Date(onDate.getFullYear(), onDate.getMonth(), onDate.getDate()) : (() => { const n = new Date(); n.setHours(0,0,0,0); return n; })();
+  return on < until ? until : null;
+}
+function sitterLockBadge(name) {
+  const u = sitterLockUntil(name);
+  return u ? ` <span title="New to the floor — no sitting for 3 weeks after Unit/Floor Date" style="display:inline-block;background:#fee2e2;color:#b91c1c;border-radius:12px;padding:2px 8px;font-weight:700;font-size:10px;margin-left:6px;white-space:nowrap;">🚫 No sitter until ${u.getMonth()+1}/${u.getDate()}</span>` : '';
 }
 
 // A CA can only be mandated once per calendar week (Sun–Sat): not eligible for the rest of that week.
@@ -894,7 +911,7 @@ function renderCATable() {
   const tbody = document.getElementById('caBody');
   tbody.innerHTML = data.ca.map((r, i) => `
     <tr class="${r.highlighted ? 'highlighted' : ''}">
-      <td>${r.name}${(() => { const u = mandationEligibility(r.mandation); return u ? ` <span title="Already mandated this calendar week (Sun–Sat) — only 1 mandation per week" style="display:inline-block;background:#fee2e2;color:#b91c1c;border-radius:12px;padding:2px 8px;font-weight:700;font-size:10px;margin-left:6px;white-space:nowrap;">🚫 Not eligible for mandation until ${u}</span>` : ''; })()}</td>
+      <td>${r.name}${sitterLockBadge(r.name)}${(() => { const u = mandationEligibility(r.mandation); return u ? ` <span title="Already mandated this calendar week (Sun–Sat) — only 1 mandation per week" style="display:inline-block;background:#fee2e2;color:#b91c1c;border-radius:12px;padding:2px 8px;font-weight:700;font-size:10px;margin-left:6px;white-space:nowrap;">🚫 Not eligible for mandation until ${u}</span>` : ''; })()}</td>
       <td class="date-cell editable-cell" onclick="editCell('ca',${i},'float',this)">${displayDate(r.float)}</td>
       <td class="date-cell editable-cell" onclick="editCell('ca',${i},'sitter',this)">${displayDate(r.sitter)}</td>
       <td class="date-cell editable-cell" onclick="editCell('ca',${i},'calloff',this)">${displayDate(r.calloff)}</td>
@@ -957,6 +974,10 @@ function editCell(group, idx, field, td) {
 
   input.addEventListener('change', () => {
     const val = input.value; // ISO yyyy-mm-dd
+    if (val && field === 'sitter') {
+      const lock = sitterLockUntil(data[group][idx].name, new Date(val + 'T12:00:00'));
+      if (lock) { showToast(`🚫 ${data[group][idx].name.split(',')[0]} can't sit until ${lock.getMonth()+1}/${lock.getDate()} (3 wks after Unit/Floor Date)`); td.innerHTML = originalText; return; }
+    }
     if (val) {
       const [y,m,d] = val.split('-');
       data[group][idx][field] = `${+m}/${+d}/${y}`;
@@ -1172,6 +1193,7 @@ function removeScanEntry(i) {
 function saveScannedEntries() {
   if (!_scanParsedEntries.length) { showToast('⚠ Nothing to save'); return; }
   let savedCount = 0;
+  const blockedSitters = [];
   for (const e of _scanParsedEntries) {
     if (!e.staff || !e.date) continue;
     const rk = e.role.toLowerCase();
@@ -1179,6 +1201,7 @@ function saveScannedEntries() {
     const fieldMap = { Float: 'float', Sitter: 'sitter' };
     const field = fieldMap[e.assign];
     if (!field) continue;
+    if (field === 'sitter' && sitterLockUntil(e.staff, new Date(e.date + 'T12:00:00'))) { blockedSitters.push(e.staff.split(',')[0]); continue; }
 
     let idx = data[rk].findIndex(r => r.name === e.staff);
     if (idx < 0) {
@@ -1207,7 +1230,7 @@ function saveScannedEntries() {
 
   saveData();
   renderAll();
-  showToast(`✓ Saved ${savedCount} entries from roster scan`);
+  showToast(`✓ Saved ${savedCount} entries from roster scan` + (blockedSitters.length ? ` — skipped sitter for ${blockedSitters.join(', ')} (3-wk floor lockout)` : ''));
   closeScanRoster();
 }
 
@@ -1245,6 +1268,10 @@ function submitNewEntry() {
 
   const fieldMap = {Float:'float',Sitter:'sitter','Call Off':'calloff','Mandation':'mandation','Refusal':'refusal','LPN as CA':'lpnca'};
   const field = fieldMap[type];
+  if (field === 'sitter') {
+    const lock = sitterLockUntil(name, new Date(date + 'T12:00:00'));
+    if (lock) { showToast(`🚫 ${name.split(',')[0]} can't sit until ${lock.getMonth()+1}/${lock.getDate()} (3 wks after Unit/Floor Date)`); return; }
+  }
   if (field) {
     data[role][idx][field] = fmtDate;
     addUpdateEntry(role, name, field, fmtDate);
