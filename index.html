@@ -1881,24 +1881,16 @@ async function loadCCPhones() {
   }
   statusEl.textContent = 'Loading…';
   try {
-    const r = await fetch(
-      `${SB_URL}/rest/v1/tracker_state?key=eq.app_state&select=value`,
-      { headers: SB_HEADERS }
-    );
+    const r = await fetch(`${SB_URL}/rest/v1/rpc/dash_phones`, { method: 'POST', headers: SB_HEADERS, body: '{}' });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const rows = await r.json();
-    if (rows?.length && rows[0].value) {
-      const ccState = JSON.parse(rows[0].value);
-      if (ccState?.phones && Object.keys(ccState.phones).length > 0) {
-        ccPhones = ccState.phones;
-        ccPhonesLoaded = true;
-        const count = Object.values(ccPhones).filter(v => v).length;
-        statusEl.textContent = `✓ ${count} numbers loaded from Command Center`;
-      } else {
-        statusEl.textContent = 'No phone data found — add numbers in CC Directory tab';
-      }
+    const phones = await r.json();
+    if (phones && Object.keys(phones).length > 0) {
+      ccPhones = phones;
+      ccPhonesLoaded = true;
+      const count = Object.values(ccPhones).filter(v => v).length;
+      statusEl.textContent = `✓ ${count} numbers loaded from Command Center`;
     } else {
-      statusEl.textContent = 'No Command Center data found in cloud';
+      statusEl.textContent = 'No phone data found — add numbers in CC Directory tab';
     }
   } catch(e) {
     statusEl.textContent = 'Could not reach Command Center data';
