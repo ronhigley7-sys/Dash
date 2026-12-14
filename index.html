@@ -719,7 +719,9 @@ function getCCStaff() {
 function startTag(name) {
   const person = getCCStaff().find(s => s.name === name) || {};
   const iso = person.startDate || '';
-  const shift = {DAY: 'Days', EVE: 'Evenings', NIGHT: 'Nights', BOTH: 'All shifts'}[person.shift];
+  const shift = (person.job === 'CA'
+    ? {DAY: 'Day/Evening', EVE: 'Evening/Nights', NIGHT: 'Evening/Nights', BOTH: 'All shifts'}
+    : {DAY: 'Days', EVE: 'Evenings', NIGHT: 'Nights', BOTH: 'All shifts'})[person.shift];
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   if (!m) return '';
   const now = new Date();
