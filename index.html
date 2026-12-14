@@ -709,7 +709,7 @@ function getCCStaff() {
   if (_mem.roster?.length) {
     return _mem.roster
       .filter(s => s.status !== 'inactive' && !EXCLUDED_NAMES.includes(s.name))
-      .map(s => ({name: s.name, job: s.role || s.job || 'RN', startDate: s.startDate}));
+      .map(s => ({name: s.name, job: s.role || s.job || 'RN', startDate: s.startDate, shift: s.shift}));
   }
   // Tier 2: Hardcoded fallback (until Supabase syncs)
   return CC_BASE_STAFF.filter(s => !EXCLUDED_NAMES.includes(s.name));
@@ -717,12 +717,14 @@ function getCCStaff() {
 
 // New staff who haven't started yet (start date today or later) get it shown by their name
 function startTag(name) {
-  const iso = (getCCStaff().find(s => s.name === name) || {}).startDate || '';
+  const person = getCCStaff().find(s => s.name === name) || {};
+  const iso = person.startDate || '';
+  const shift = {DAY: 'Days', EVE: 'Evenings', NIGHT: 'Nights', BOTH: 'All shifts'}[person.shift];
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   if (!m) return '';
   const now = new Date();
   if (new Date(+m[1], +m[2] - 1, +m[3]) < new Date(now.getFullYear(), now.getMonth(), now.getDate())) return '';
-  return ` <span style="font-size:10px;font-weight:700;color:#b45309;white-space:nowrap;">Starts ${+m[2]}/${+m[3]}</span>`;
+  return ` <span style="font-size:10px;font-weight:700;color:#b45309;white-space:nowrap;">Starts ${+m[2]}/${+m[3]}${shift ? ' · ' + shift : ''}</span>`;
 }
 
 function buildRoleRows(job, existingRows, fields) {
