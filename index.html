@@ -1990,8 +1990,7 @@ async function fsbPush() {
   try {
     await Promise.all([
       sbSet('float_history', _mem.hist),
-      sbSet('float_board',   data),
-      sbSet('float_roster',  _mem.roster),
+      sbSet('float_board',   data), // roster is owned by Command Center; the board only reads it
     ]);
     fsbUpdateBadge('saved');
   } catch(e) {
