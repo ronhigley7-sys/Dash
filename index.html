@@ -709,10 +709,20 @@ function getCCStaff() {
   if (_mem.roster?.length) {
     return _mem.roster
       .filter(s => s.status !== 'inactive' && !EXCLUDED_NAMES.includes(s.name))
-      .map(s => ({name: s.name, job: s.role || s.job || 'RN'}));
+      .map(s => ({name: s.name, job: s.role || s.job || 'RN', startDate: s.startDate}));
   }
   // Tier 2: Hardcoded fallback (until Supabase syncs)
   return CC_BASE_STAFF.filter(s => !EXCLUDED_NAMES.includes(s.name));
+}
+
+// New staff who haven't started yet (start date today or later) get it shown by their name
+function startTag(name) {
+  const iso = (getCCStaff().find(s => s.name === name) || {}).startDate || '';
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return '';
+  const now = new Date();
+  if (new Date(+m[1], +m[2] - 1, +m[3]) < new Date(now.getFullYear(), now.getMonth(), now.getDate())) return '';
+  return ` <span style="font-size:10px;font-weight:700;color:#b45309;white-space:nowrap;">Starts ${+m[2]}/${+m[3]}</span>`;
 }
 
 function buildRoleRows(job, existingRows, fields) {
@@ -859,7 +869,7 @@ function renderRNTable() {
   const tbody = document.getElementById('rnBody');
   tbody.innerHTML = data.rn.map((r, i) => `
     <tr class="${r.highlighted ? 'highlighted' : ''}">
-      <td>${r.name}</td>
+      <td>${r.name}${startTag(r.name)}</td>
       <td class="date-cell editable-cell" onclick="editCell('rn',${i},'float',this)">${displayDate(r.float)}</td>
       <td class="date-cell editable-cell" onclick="editCell('rn',${i},'sitter',this)">${displayDate(r.sitter)}</td>
       <td class="date-cell editable-cell" onclick="editCell('rn',${i},'calloff',this)">${displayDate(r.calloff)}</td>
@@ -870,7 +880,7 @@ function renderLPNTable() {
   const tbody = document.getElementById('lpnBody');
   tbody.innerHTML = data.lpn.map((r, i) => `
     <tr class="${r.highlighted ? 'highlighted' : ''}">
-      <td>${r.name}</td>
+      <td>${r.name}${startTag(r.name)}</td>
       <td class="date-cell editable-cell" onclick="editCell('lpn',${i},'float',this)">${displayDate(r.float)}</td>
       <td class="date-cell editable-cell" onclick="editCell('lpn',${i},'sitter',this)">${displayDate(r.sitter)}</td>
       <td class="date-cell editable-cell" onclick="editCell('lpn',${i},'lpnca',this)">${displayDate(r.lpnca)}</td>
@@ -894,7 +904,7 @@ function renderCATable() {
   const tbody = document.getElementById('caBody');
   tbody.innerHTML = data.ca.map((r, i) => `
     <tr class="${r.highlighted ? 'highlighted' : ''}">
-      <td>${r.name}${(() => { const u = mandationEligibility(r.mandation); return u ? ` <span title="Already mandated this calendar week (Sun–Sat) — only 1 mandation per week" style="display:inline-block;background:#fee2e2;color:#b91c1c;border-radius:12px;padding:2px 8px;font-weight:700;font-size:10px;margin-left:6px;white-space:nowrap;">🚫 Not eligible for mandation until ${u}</span>` : ''; })()}</td>
+      <td>${r.name}${startTag(r.name)}${(() => { const u = mandationEligibility(r.mandation); return u ? ` <span title="Already mandated this calendar week (Sun–Sat) — only 1 mandation per week" style="display:inline-block;background:#fee2e2;color:#b91c1c;border-radius:12px;padding:2px 8px;font-weight:700;font-size:10px;margin-left:6px;white-space:nowrap;">🚫 Not eligible for mandation until ${u}</span>` : ''; })()}</td>
       <td class="date-cell editable-cell" onclick="editCell('ca',${i},'float',this)">${displayDate(r.float)}</td>
       <td class="date-cell editable-cell" onclick="editCell('ca',${i},'sitter',this)">${displayDate(r.sitter)}</td>
       <td class="date-cell editable-cell" onclick="editCell('ca',${i},'calloff',this)">${displayDate(r.calloff)}</td>
